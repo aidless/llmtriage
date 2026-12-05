@@ -119,6 +119,17 @@ def test_fake_lead_requires_child_process_stderr():
     assert r.child_pid == "48213"
 
 
+def test_child_only_log_is_reported_not_no_error_found():
+    """只有子进程 stderr、没有父进程假线索时，也必须报出真异常（回归：以前判 NO_ERROR_FOUND）。"""
+    from llmtriage.logs import analyse
+
+    r = analyse("(EngineCore_DP0 pid=48213) ImportError: libflash_attn_2_cuda.so: "
+                "cannot open shared object file\n")
+    assert r.verdict == "SUBPROCESS_ERROR"
+    assert r.child_pid == "48213"
+    assert "flash_attn" in r.evidence
+
+
 def test_negative_control_genuine_parent_error_not_flagged_as_fake_lead():
     from llmtriage.logs import analyse
 

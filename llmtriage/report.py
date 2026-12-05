@@ -3,10 +3,7 @@ from __future__ import annotations
 
 from typing import Iterable
 
-from .finding import Finding
-
-OK_VERDICTS = {"OK", "READY", "GO", "MEASURED", "NO_ERROR_FOUND"}
-
+from .finding import Finding, OK_VERDICTS
 
 def overall(findings: list[Finding]) -> tuple[str, str]:
     if not findings:

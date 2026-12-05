@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 from dataclasses import dataclass
 
 from .finding import Finding
@@ -27,14 +28,19 @@ class RequestSample:
 
 
 def parse_samples_csv(text: str) -> list[RequestSample]:
-    """读 `ttft_s,tpot_s` 两列。空行/坏行丢弃（丢了几行会在 detail 里报）。"""
+    """读 `ttft_s,tpot_s` 两列。坏行与非有限值（nan/inf）丢弃，**丢弃条数不计数**。
+
+    nan 参与比较永远为 False，会被算成"超 SLO"并把 p95 变成 nan/inf；宁可丢行。
+    """
     rows = list(csv.DictReader(io.StringIO(text.strip() + "\n")))
     out: list[RequestSample] = []
     for r in rows:
         try:
-            out.append(RequestSample(float(r["ttft_s"]), float(r["tpot_s"])))
+            ttft, tpot = float(r["ttft_s"]), float(r["tpot_s"])
         except (TypeError, ValueError, KeyError):
             continue
+        if math.isfinite(ttft) and math.isfinite(tpot):
+            out.append(RequestSample(ttft, tpot))
     return out
 
 

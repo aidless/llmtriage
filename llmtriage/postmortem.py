@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 from typing import Any, Iterable, Sequence
 
+from .finding import OK_VERDICTS
+
 ROOT_CAUSE_STATES = ("CONFIRMED", "SUSPECTED", "UNRESOLVED")
 
 STATE_NOTE = {
@@ -32,7 +34,7 @@ def _verdict_of(f: dict) -> str:
 
 
 def _is_bad(f: dict) -> bool:
-    return _verdict_of(f) not in {"OK", "READY", "GO", "MEASURED", "NO_ERROR_FOUND"}
+    return _verdict_of(f) not in OK_VERDICTS
 
 
 def _evidence_list(findings: Sequence[dict]) -> list[str]:

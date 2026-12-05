@@ -44,12 +44,15 @@ def _by(findings: list[Finding], kind: str, verdicts: set[str] | None = None) ->
 def explain(findings: list[Finding]) -> list[Hypothesis]:
     out: list[Hypothesis] = []
 
-    # 1) 假线索：父进程只报 "Failed core proc(s): {}"，真异常在子进程日志里
-    fake = _by(findings, "logs", {"FAKE_LEAD_SUBPROCESS_ERROR"})
+    # 1) 子进程异常：有父进程假线索时它是假线索，没有假线索时它本身就是证据
+    fake = _by(findings, "logs", {"FAKE_LEAD_SUBPROCESS_ERROR", "SUBPROCESS_ERROR"})
     if fake:
         out.append(Hypothesis(
             id="H-DEP-BROKEN",
-            cause="引擎子进程崩溃，父进程日志里的报错是假线索（依赖包残缺或版本不匹配最常见）",
+            cause="引擎子进程崩溃，"
+                  + ("父进程日志里的报错是假线索" if fake[0].verdict == "FAKE_LEAD_SUBPROCESS_ERROR"
+                     else "子进程 stderr 就是真异常")
+                  + "（依赖包残缺或版本不匹配最常见）",
             confidence="HIGH",
             from_findings=["logs"],
             next_check="读子进程日志尾部：grep -n 'pid=' 启动日志 | tail -50；"

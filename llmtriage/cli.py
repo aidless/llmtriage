@@ -16,8 +16,7 @@ from .postmortem import build_postmortem, from_triage_file
 from .probe import fetch_metrics_text, measure_throughput, readiness
 from .report import build
 from .slo import evaluate_slo, parse_samples_csv
-
-OK_VERDICTS = {"OK", "READY", "GO", "MEASURED", "NO_ERROR_FOUND"}
+from .finding import OK_VERDICTS
 
 
 def _exit_code(verdict: str) -> int:
