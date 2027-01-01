@@ -15,7 +15,7 @@
 
 ## 安装
 
-**没有发布到 PyPI。** 2026-11-05 查询 `https://pypi.org/pypi/llmtriage/json` 得到 **404**。`pyproject.toml` 里 `[tool.llmtriage] distribution = "source"`。索引上没有这个包。`tests/test_readme_honesty.py` 会在 README 写出索引安装命令、而该字段仍是 `"source"` 时失败。
+**没有发布到 PyPI。** 2027-01-01 查询 `https://pypi.org/pypi/llmtriage/json` 得到 **404**。`pyproject.toml` 里 `[tool.llmtriage] distribution = "source"`。索引上没有这个包。`tests/test_readme_honesty.py` 会在 README 写出索引安装命令、而该字段仍是 `"source"` 时失败。
 
 ```bash
 git clone https://github.com/aidless/llmtriage.git

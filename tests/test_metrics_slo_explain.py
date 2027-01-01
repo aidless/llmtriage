@@ -163,6 +163,17 @@ def test_slo_empty_samples_is_unknown():
     assert r.state == "UNKNOWN"
 
 
+def test_slo_drops_non_finite_rows():
+    """nan/inf 参与比较永远为 False，会被算成"超 SLO"并把 p95 变成 inf：必须丢行。"""
+    from llmtriage.slo import evaluate_slo, parse_samples_csv
+
+    rows = parse_samples_csv("ttft_s,tpot_s\n0.5,0.05\nnan,0.06\ninf,0.07\n0.6,0.05\n")
+    assert len(rows) == 2
+    f = evaluate_slo(rows, 1.0, 0.1)
+    assert f.detail["goodput"] == 1.0
+    assert f.detail["ttft_p95"] == 0.6
+
+
 def test_slo_rejects_nonpositive_targets():
     from llmtriage.slo import evaluate_slo, parse_samples_csv
 
@@ -182,6 +193,15 @@ def _findings_for_explain():
         estimate(tokens=12000, tok_per_s=4.32, deadline_s=4500, requests=2),
         snapshot_metrics(VLLM_METRICS_SATURATED),
     ]
+
+
+def test_explain_uses_child_only_log_as_evidence():
+    from llmtriage.explain import explain
+    from llmtriage.logs import analyse
+
+    hyp = explain([analyse("(EngineCore_DP0 pid=48213) ImportError: flash_attn missing\n")])
+    assert hyp and hyp[0].id == "H-DEP-BROKEN"
+    assert "子进程" in hyp[0].cause
 
 
 def test_explain_ranks_cause_for_subprocess_error_first():

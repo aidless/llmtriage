@@ -3,6 +3,10 @@
 **Triage a broken LLM inference deployment in one command.** Readiness, *is the GPU actually doing the work*, *is that error message a fake lead*, and *will this batch finish before the deadline* — with an evidence line for every verdict.
 
 [![ci](https://github.com/aidless/llmtriage/actions/workflows/ci.yml/badge.svg)](https://github.com/aidless/llmtriage/actions/workflows/ci.yml)
+
+> ⬇️ Quickstart 实录（本机录制，非模拟输出）:
+
+![quickstart demo](docs/demo.gif)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -30,7 +34,7 @@ Three failure patterns kept costing hours on real deployments, and each one is i
 
 ## Install
 
-**Not on PyPI.** On 2026-11-05, `https://pypi.org/pypi/llmtriage/json` returned **404**. `[tool.llmtriage] distribution` in `pyproject.toml` is `"source"`. There is no index package. `tests/test_readme_honesty.py` fails if these READMEs grow an index install line while that field stays `"source"`.
+**Not on PyPI.** On 2027-01-01, `https://pypi.org/pypi/llmtriage/json` returned **404**. `[tool.llmtriage] distribution` in `pyproject.toml` is `"source"`. There is no index package. `tests/test_readme_honesty.py` fails if these READMEs grow an index install line while that field stays `"source"`.
 
 From a clone (this is what CI installs):
 
@@ -198,7 +202,7 @@ An older paragraph on this page said the project had not been run on physical AM
 
 ### Observed
 
-- **CI** (`.github/workflows/ci.yml`): `ubuntu-latest`, Python 3.10 and 3.12, `python -m pip install -e ".[dev]"`, then `python -m pytest -q`. No GPU runner, no live inference server, no package publish.
+- **CI** (`.github/workflows/ci.yml`): `ubuntu-latest`, Python 3.10 and 3.12, `python -m pip install --require-hashes -r requirements.build.lock`, `python -m pip install -e . --no-deps`, then `python -m pytest -q`. No GPU runner, no live inference server, no package publish.
 - **Replay of one stored ROCm CSV.** [`tests/fixtures/rocm_smi_w7900_2026-11-01.csv`](tests/fixtures/rocm_smi_w7900_2026-11-01.csv) is the header `device,GPU use (%),VRAM Total Memory (B),VRAM Total Used Memory (B)` and one data row `card0,1,51522830336,28004352`. `test_real_w7900_rocm_capture_parses_with_correct_units` feeds that text to `parse_rocm_smi`. `51522830336` bytes is exactly 49136 MB; used memory rounds to 27 MB; the sample classifies `idle`. CI runs that replay. CI does not execute `rocm-smi`.
 - **The write-up of that capture** ([`docs/evidence-rocm-w7900-2026-11-01.md`](docs/evidence-rocm-w7900-2026-11-01.md)) pastes `rocm-smi` 4.0.0 and ROCM-SMI-LIB 7.8.0, notes `nvidia-smi` was absent, and pastes a CLI transcript of `DEGRADED` / exit 1 on an idle card. The automated test re-parses the CSV. It does not re-execute that transcript.
 - **Other unit tests** use synthetic strings, the files under `examples/`, an in-process HTTP stub for `probe`, and fake `nvidia-smi` / `rocm-smi` binaries on `PATH`. They observe how the code treats those inputs.
@@ -284,6 +288,22 @@ Ways a verdict can be wrong even when the evidence line is copied faithfully:
 5. **Metric and SLO cut-offs are local heuristics.** KV usage ≥ 0.90 and waiting requests ≥ 8 are not a published standard. Goodput describes the CSV you passed in. A scrape with no KV series is `UNKNOWN`, not `OK`.
 6. **A hypothesis is a next command, not a fix.** `explain` will not emit a hypothesis with no finding. A matching finding still only supports the check it prints. Exit code 1 means a check fired. It does not name a production root cause, and it is not a page.
 
+## Reproduce the checks
+
+Run these commands from a checkout with the development dependencies installed.
+
+```bash
+python -m pytest -q
+python3 eval/run_cases.py
+python3 eval/run_cases.py --selftest
+```
+
+The tests cover parsing, budget arithmetic, log triage and exit codes. The
+[stored CSV](tests/fixtures/rocm_smi_w7900_2026-11-01.csv) and
+[capture notes](docs/evidence-rocm-w7900-2026-11-01.md) document one idle
+ROCm sample. The [example log](examples/vllm_fake_lead.log) exercises
+the fake-lead rule. These checks require no GPU.
+
 ## Prior art and how this differs
 
 Surveyed 2026-10-31 via the GitHub API; star counts move, so treat them as a timestamp:
@@ -318,3 +338,39 @@ Tests are written before the implementation (RED → GREEN). Counter-proofs, not
 ## License
 
 MIT
+
+## 验收标准与复算
+
+本仓的验收判据只有一条：`python3 eval/run_cases.py` 的通过率必须 ≥100%（20/20），且 `make eval` 退出码必须为 0；任何一条 case 失败即判为不合格（`run_cases.py` exit 1），题库本身有问题（缺字段/重复 id/读不了）即 exit 2。
+
+这套题不是"示例数据"，`expr` 题的期望值全部由本仓 API 现算得出（改一行实现就会变红），输入取自本仓的真实抓取：`examples/vllm_fake_lead.log`、`examples/vllm_metrics_saturated.txt`、`examples/slo_samples.csv`、`tests/fixtures/rocm_smi_w7900_2026-11-01.csv`。
+
+| axis | 条数 | 验的是什么 | 真调用的入口 |
+|---|---|---|---|
+| `budget` | 3 | 预算换算（含 20% 余量）、缺吞吐时拒绝下结论 | `llmtriage.budget.estimate` |
+| `logs` | 3 | 父进程假线索 vs 子进程真异常、负对照（父进程自身 traceback 不许报成假线索）、子进程 pid | `llmtriage.logs.analyse` |
+| `gpu` | 3 | ROCm VRAM 解析（按列名）、列顺序打乱后结果不变、空 nvidia-smi 必须抛 `ValueError` | `llmtriage.gpu.parse_rocm_smi` / `parse_nvidia_smi` |
+| `metrics` | 2 | 真实 `/metrics` 抓取的 SATURATED 判定、prefix_hit_rate | `llmtriage.metrics.snapshot_metrics` |
+| `slo` | 3 | 样本条数 n、goodput=0.75、ttft_p95（nearest-rank 不插值） | `llmtriage.slo.parse_samples_csv` / `evaluate_slo` |
+| `report` | 2 | 多条 finding 的总体 verdict 取最坏、摘要行原文 | `llmtriage.report.overall` / `_summary_line` |
+| `cli` | 2 | 退出码契约（UNKNOWN→3）、`logs` 子命令对真实日志返回 1 | `llmtriage.cli._exit_code` / `main` |
+| `postmortem` | 1 | 根因 UNRESOLVED 且无验证证据时，产物里不出现「已修复」 | `llmtriage.postmortem.build_postmortem` |
+| `explain` | 1 | 假线索 finding 必须产出 `H-DEP-BROKEN` 假设 | `llmtriage.explain.explain` |
+
+三条命令（从仓库根执行）：
+
+```bash
+python3 eval/run_cases.py             # 20/20 cases passed，退出码 0
+python3 eval/run_cases.py --selftest  # 19/20（首题期望值被篡改必须变红），退出码 0
+python3 eval/run_cases.py --save      # 重建 eval/run-report.json（含 results 与 failed_by_axis）
+```
+
+**复算说明**：每题 `verify` 字段本身就是复算代码——它当场执行本仓 API 并与 `expected` 比对，没有第二份"答案文件"可以走偏；`eval/run-report.json` 只是某次运行的落盘快照，随时代码即可重建（`--save`），改实现后重跑它若与文档数字不一致，以 `run_cases.py` 的实跑为准。`make eval` = 本题库 + 既有 `pytest -q`，任一失败即非零退出。
+
+**失败归因**：`run_cases.py` 不只报 pass_rate，失败按 `axis` 汇总并列出 case id，直接指向坏掉的那一层。`--selftest` 的实测输出就是范例：
+
+```
+19/20 cases passed
+失败归因（按 axis）：
+  budget: 1 条 —— budget-no-go
+```

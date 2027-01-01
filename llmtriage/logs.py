@@ -58,6 +58,18 @@ def analyse(text: str) -> Finding:
                 "next_step": "以子进程异常为准去查（缺包/驱动/权限），不要照父进程提示去查"},
         )
 
+    if child_exc:
+        # 没有父进程假线索时也不该判 NO_ERROR_FOUND：子进程 stderr 本身就是真异常
+        # （常见于只拿到 worker 日志或按 pid 过滤后的日志）。
+        return Finding(
+            kind="logs", verdict="SUBPROCESS_ERROR", state="OBSERVED",
+            evidence="子进程 stderr 里的真实异常（父进程日志里没有假线索）：\n"
+                     + "\n".join(child_exc[:5]),
+            child_pid=child_pid,
+            detail={"child_process": child_proc, "child_exceptions": child_exc[:5],
+                    "next_step": "以子进程异常为准去查（缺包/驱动/权限）"},
+        )
+
     if parent_tb and parent_exc:
         return Finding(
             kind="logs", verdict="GENUINE_PARENT_ERROR", state="OBSERVED",
